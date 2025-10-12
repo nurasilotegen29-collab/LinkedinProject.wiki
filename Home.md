@@ -1,165 +1,136 @@
-import java.io.*;
 import java.util.*;
 
-class ConfigurationManager {
-    private static volatile ConfigurationManager instance;
-    private final Map<String, String> settings;
+interface PaymentStrategy {
+    void pay(double amount);
+}
 
-    private ConfigurationManager() {
-        settings = new HashMap<>();
+class CreditCardPayment implements PaymentStrategy {
+    @Override
+    public void pay(double amount) {
+        System.out.println(" Оплата " + amount + " тенге через банковскую карту успешно выполнена.");
+    }
+}
+
+class PayPalPayment implements PaymentStrategy {
+    @Override
+    public void pay(double amount) {
+        System.out.println(" Оплата " + amount + " тенге через PayPal успешно завершена.");
+    }
+}
+
+class CryptoPayment implements PaymentStrategy {
+    @Override
+    public void pay(double amount) {
+        System.out.println(" Оплата " + amount + " тенге с помощью криптовалюты прошла успешно.");
+    }
+}
+
+class PaymentContext {
+    private PaymentStrategy paymentStrategy;
+
+    public void setPaymentStrategy(PaymentStrategy paymentStrategy) {
+        this.paymentStrategy = paymentStrategy;
     }
 
-    public static ConfigurationManager getInstance() {
-        if (instance == null) {
-            synchronized (ConfigurationManager.class) {
-                if (instance == null) {
-                    instance = new ConfigurationManager();
-                }
-            }
-        }
-        return instance;
-    }
-
-    public void loadFromFile(String filePath) {
-        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
-            settings.clear();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = line.split("=", 2);
-                if (parts.length == 2) {
-                    settings.put(parts[0], parts[1]);
-                }
-            }
-        } catch (IOException e) {
-            System.out.println("Error loading config: " + e.getMessage());
-        }
-    }
-
-    public void saveToFile(String filePath) {
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(filePath))) {
-            for (Map.Entry<String, String> entry : settings.entrySet()) {
-                writer.write(entry.getKey() + "=" + entry.getValue());
-                writer.newLine();
-            }
-        } catch (IOException e) {
-            System.out.println("Error saving config: " + e.getMessage());
+    public void executePayment(double amount) {
+        if (paymentStrategy == null) {
+            System.out.println(" Способ оплаты не выбран!");
+        } else {
+            paymentStrategy.pay(amount);
         }
     }
+}
+interface Observer {
+    void update(String currency, double rate);
+}
 
-    public String getSetting(String key) {
-        return settings.get(key);
+interface Subject {
+    void attach(Observer observer);
+    void detach(Observer observer);
+    void notifyObservers(String currency, double rate);
+}
+
+class CurrencyExchange implements Subject {
+    private List<Observer> observers = new ArrayList<>();
+
+    @Override
+    public void attach(Observer observer) {
+        observers.add(observer);
     }
 
-    public void setSetting(String key, String value) {
-        settings.put(key, value);
+    @Override
+    public void detach(Observer observer) {
+        observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(String currency, double rate) {
+        for (Observer observer : observers) {
+            observer.update(currency, rate);
+        }
+    }
+
+    public void setRate(String currency, double rate) {
+        System.out.println("\n Новый курс: " + currency + " = " + rate);
+        notifyObservers(currency, rate);
     }
 }
 
-class Report {
-    private String header;
-    private String content;
-    private String footer;
-
-    public void setHeader(String header) {
-        this.header = header;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public void setFooter(String footer) {
-        this.footer = footer;
-    }
-
-    public void display() {
-        System.out.println("----- Report Start -----");
-        if (header != null) System.out.println("Header: " + header);
-        if (content != null) System.out.println("Content: " + content);
-        if (footer != null) System.out.println("Footer: " + footer);
-        System.out.println("----- Report End -----\n");
+class BankDisplay implements Observer {
+    @Override
+    public void update(String currency, double rate) {
+        System.out.println(" [Банк] получил обновление: " + currency + " = " + rate);
     }
 }
 
-interface IReportBuilder {
-    void setHeader(String header);
-    void setContent(String content);
-    void setFooter(String footer);
-    Report getReport();
-}
-
-class TextReportBuilder implements IReportBuilder {
-    private final Report report = new Report();
-
-    public void setHeader(String header) {
-        report.setHeader(header);
-    }
-
-    public void setContent(String content) {
-        report.setContent(content);
-    }
-
-    public void setFooter(String footer) {
-        report.setFooter(footer);
-    }
-
-    public Report getReport() {
-        return report;
+class MobileAppDisplay implements Observer {
+    @Override
+    public void update(String currency, double rate) {
+        System.out.println(" [Мобильное приложение] обновило курс: " + currency + " = " + rate);
     }
 }
 
-class HtmlReportBuilder implements IReportBuilder {
-    private final Report report = new Report();
-
-    public void setHeader(String header) {
-        report.setHeader("<h1>" + header + "</h1>");
-    }
-
-    public void setContent(String content) {
-        report.setContent("<p>" + content + "</p>");
-    }
-
-    public void setFooter(String footer) {
-        report.setFooter("<footer>" + footer + "</footer>");
-    }
-
-    public Report getReport() {
-        return report;
+class NewsAgencyDisplay implements Observer {
+    @Override
+    public void update(String currency, double rate) {
+        System.out.println("[Новостное агентство] сообщает: " + currency + " теперь " + rate);
     }
 }
 
-class ReportDirector {
-    public void constructReport(IReportBuilder builder, String header, String content, String footer) {
-        builder.setHeader(header);
-        builder.setContent(content);
-        builder.setFooter(footer);
-    }
-}
-
-public class Main {
+ class CombinedPatternsApp {
     public static void main(String[] args) {
-        // ---- Singleton demo ----
-        ConfigurationManager config = ConfigurationManager.getInstance();
-        config.setSetting("AppName", "Transport System");
-        config.setSetting("Version", "1.0");
 
-        config.saveToFile("config.txt");
+        System.out.println("===  ПАТТЕРН СТРАТЕГИЯ (СПОСОБЫ ОПЛАТЫ) ===\n");
 
-        ConfigurationManager config2 = ConfigurationManager.getInstance();
-        config2.loadFromFile("config.txt");
-        System.out.println("Config AppName: " + config2.getSetting("AppName"));
-        System.out.println("Config Version: " + config2.getSetting("Version"));
+        PaymentContext payment = new PaymentContext();
 
-        ReportDirector director = new ReportDirector();
+        payment.setPaymentStrategy(new CreditCardPayment());
+        payment.executePayment(15000);
 
-        IReportBuilder textBuilder = new TextReportBuilder();
-        director.constructReport(textBuilder, "Daily Report", "This is the content of the text report", "Footer text");
-        Report textReport = textBuilder.getReport();
-        textReport.display();
+        payment.setPaymentStrategy(new PayPalPayment());
+        payment.executePayment(23000);
 
-        IReportBuilder htmlBuilder = new HtmlReportBuilder();
-        director.constructReport(htmlBuilder, "HTML Report", "This is HTML content", "HTML footer");
-        Report htmlReport = htmlBuilder.getReport();
-        htmlReport.display();
+        payment.setPaymentStrategy(new CryptoPayment());
+        payment.executePayment(50000);
+
+        System.out.println("\n===  ПАТТЕРН НАБЛЮДАТЕЛЬ (КУРСЫ ВАЛЮТ) ===\n");
+
+        CurrencyExchange exchange = new CurrencyExchange();
+
+        BankDisplay bank = new BankDisplay();
+        MobileAppDisplay mobile = new MobileAppDisplay();
+        NewsAgencyDisplay news = new NewsAgencyDisplay();
+
+        exchange.attach(bank);
+        exchange.attach(mobile);
+        exchange.attach(news);
+
+        exchange.setRate("USD/KZT", 475.5);
+        exchange.setRate("EUR/KZT", 505.2);
+
+        exchange.detach(news); // Убираем одно наблюдение
+        exchange.setRate("USD/KZT", 480.0);
+
+        System.out.println("\nПрограмма успешно завершена!");
     }
 }
