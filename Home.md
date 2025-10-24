@@ -1,6 +1,5 @@
-
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+// 1. COMMAND PATTERN
 
 interface ICommand {
     void execute();
@@ -8,354 +7,225 @@ interface ICommand {
 }
 
 class Light {
-    private final String name;
-    private boolean on = false;
-    public Light(String name) { this.name = name; }
-    public void on() { on = true; System.out.println("Light '" + name + "' is ON"); }
-    public void off() { on = false; System.out.println("Light '" + name + "' is OFF"); }
-    public boolean isOn() { return on; }
+    public void on() { System.out.println("Свет включен."); }
+    public void off() { System.out.println("Свет выключен."); }
 }
 
-class Door {
-    private final String name;
-    private boolean open = false;
-    public Door(String name) { this.name = name; }
-    public void open() { open = true; System.out.println("Door '" + name + "' is OPEN"); }
-    public void close() { open = false; System.out.println("Door '" + name + "' is CLOSED"); }
-    public boolean isOpen() { return open; }
+class Television {
+    public void on() { System.out.println("Телевизор включен."); }
+    public void off() { System.out.println("Телевизор выключен."); }
 }
 
-class Thermostat {
-    private final String name;
-    private int temperature;
-    public Thermostat(String name, int initial) { this.name = name; this.temperature = initial; }
-    public void increase(int delta) { temperature += delta; System.out.println("Thermostat '" + name + "' temp increased to " + temperature + "°C"); }
-    public void decrease(int delta) { temperature -= delta; System.out.println("Thermostat '" + name + "' temp decreased to " + temperature + "°C"); }
-    public int getTemperature() { return temperature; }
+class AirConditioner {
+    private int temperature = 24;
+    public void on() { System.out.println("Кондиционер включен (температура " + temperature + "°C)."); }
+    public void off() { System.out.println("Кондиционер выключен."); }
+    public void setTemperature(int t) {
+        System.out.println("Температура установлена на " + t + "°C.");
+        temperature = t;
+    }
 }
-
 class LightOnCommand implements ICommand {
-    private final Light light;
+    private Light light;
     public LightOnCommand(Light light) { this.light = light; }
     public void execute() { light.on(); }
     public void undo() { light.off(); }
 }
+
 class LightOffCommand implements ICommand {
-    private final Light light;
+    private Light light;
     public LightOffCommand(Light light) { this.light = light; }
     public void execute() { light.off(); }
     public void undo() { light.on(); }
 }
 
-class DoorOpenCommand implements ICommand {
-    private final Door door;
-    public DoorOpenCommand(Door door) { this.door = door; }
-    public void execute() { door.open(); }
-    public void undo() { door.close(); }
-}
-class DoorCloseCommand implements ICommand {
-    private final Door door;
-    public DoorCloseCommand(Door door) { this.door = door; }
-    public void execute() { door.close(); }
-    public void undo() { door.open(); }
+class TelevisionOnCommand implements ICommand {
+    private Television tv;
+    public TelevisionOnCommand(Television tv) { this.tv = tv; }
+    public void execute() { tv.on(); }
+    public void undo() { tv.off(); }
 }
 
-class ThermostatIncreaseCommand implements ICommand {
-    private final Thermostat t;
-    private final int delta;
-    public ThermostatIncreaseCommand(Thermostat t, int delta) { this.t = t; this.delta = delta; }
-    public void execute() { t.increase(delta); }
-    public void undo() { t.decrease(delta); }
-}
-class ThermostatDecreaseCommand implements ICommand {
-    private final Thermostat t;
-    private final int delta;
-    public ThermostatDecreaseCommand(Thermostat t, int delta) { this.t = t; this.delta = delta; }
-    public void execute() { t.decrease(delta); }
-    public void undo() { t.increase(delta); }
+class TelevisionOffCommand implements ICommand {
+    private Television tv;
+    public TelevisionOffCommand(Television tv) { this.tv = tv; }
+    public void execute() { tv.off(); }
+    public void undo() { tv.on(); }
 }
 
+class ACOnCommand implements ICommand {
+    private AirConditioner ac;
+    public ACOnCommand(AirConditioner ac) { this.ac = ac; }
+    public void execute() { ac.on(); }
+    public void undo() { ac.off(); }
+}
+
+class ACSetTempCommand implements ICommand {
+    private AirConditioner ac;
+    private int prevTemp;
+    private int newTemp;
+    public ACSetTempCommand(AirConditioner ac, int temp) { this.ac = ac; this.newTemp = temp; }
+    public void execute() {
+        prevTemp = newTemp - 3;
+        ac.setTemperature(newTemp);
+    }
+    public void undo() { ac.setTemperature(prevTemp); }
+}
 class MacroCommand implements ICommand {
-    private final List<ICommand> commands;
-    public MacroCommand(List<ICommand> commands) { this.commands = (commands == null) ? new ArrayList<>() : new ArrayList<>(commands); }
-    public void execute() { for (ICommand c : commands) c.execute(); }
-    public void undo() { for (int i = commands.size()-1; i >= 0; i--) commands.get(i).undo(); }
+    private List<ICommand> commands = new ArrayList<>();
+    public void addCommand(ICommand cmd) { commands.add(cmd); }
+    public void execute() { for (ICommand cmd : commands) cmd.execute(); }
+    public void undo() { for (int i = commands.size() - 1; i >= 0; i--) commands.get(i).undo(); }
 }
+class RemoteControl {
+    private ICommand onCommand;
+    private ICommand offCommand;
+    private Stack<ICommand> history = new Stack<>();
 
-class Invoker {
-    private final Map<Integer, ICommand> slots = new HashMap<>();
-    private final Deque<ICommand> history = new ArrayDeque<>();
-    private final int historyLimit;
-    public Invoker(int historyLimit) { this.historyLimit = Math.max(1, historyLimit); }
-
-    public void setCommand(int slot, ICommand cmd) { slots.put(slot, cmd); }
-
-    public void press(int slot) {
-        ICommand cmd = slots.get(slot);
-        if (cmd == null) {
-            System.out.println("[Invoker] No command assigned to slot " + slot);
-            return;
-        }
-        try {
-            cmd.execute();
-            pushHistory(cmd);
-        } catch (Exception ex) {
-            System.out.println("[Invoker] Error executing command: " + ex.getMessage());
-        }
+    public void setCommands(ICommand onCommand, ICommand offCommand) {
+        this.onCommand = onCommand;
+        this.offCommand = offCommand;
     }
 
-    public void pressUndo() {
-        if (history.isEmpty()) {
-            System.out.println("[Invoker] Nothing to undo.");
-            return;
-        }
-        ICommand cmd = history.pop();
-        try {
+    public void pressOnButton() {
+        if (onCommand != null) { onCommand.execute(); history.push(onCommand); }
+        else System.out.println("Ошибка: кнопка не назначена!");
+    }
+
+    public void pressOffButton() {
+        if (offCommand != null) { offCommand.execute(); history.push(offCommand); }
+        else System.out.println("Ошибка: кнопка не назначена!");
+    }
+
+    public void pressUndoButton() {
+        if (!history.isEmpty()) {
+            ICommand cmd = history.pop();
+            System.out.print("Отмена: ");
             cmd.undo();
-        } catch (Exception ex) {
-            System.out.println("[Invoker] Error undoing command: " + ex.getMessage());
-        }
-    }
-
-    private void pushHistory(ICommand cmd) {
-        history.push(cmd);
-        while (history.size() > historyLimit) history.removeLast();
+        } else System.out.println("Нет команд для отмены.");
     }
 }
+// 2. TEMPLATE METHOD
 
 abstract class Beverage {
     public final void prepareRecipe() {
         boilWater();
         brew();
         pourInCup();
-        if (customerWantsCondiments()) {
-            addCondiments();
-        } else {
-            System.out.println("Skipping condiments.");
-        }
+        addCondiments();
     }
 
-    private void boilWater() { System.out.println("Boiling water..."); }
+    private void boilWater() { System.out.println("Кипячение воды..."); }
+    private void pourInCup() { System.out.println("Наливание в чашку..."); }
+
     protected abstract void brew();
-    private void pourInCup() { System.out.println("Pouring into cup..."); }
     protected abstract void addCondiments();
-    protected boolean customerWantsCondiments() {
-        try {
-            if (System.console() == null) {
-                Scanner s = new Scanner(System.in);
-                System.out.print("Add condiments? (y/n) [default y]: ");
-                if (s.hasNextLine()) {
-                    String line = s.nextLine().trim().toLowerCase();
-                    if (line.equals("n") || line.equals("no")) return false;
-                    return true;
-                } else {
-                    return true;
-                }
-            } else {
-                String line = System.console().readLine("Add condiments? (y/n) [default y]: ");
-                if (line == null) return true;
-                line = line.trim().toLowerCase();
-                return !(line.equals("n") || line.equals("no"));
-            }
-        } catch (Exception ex) {
-            return true;
-        }
-    }
 }
 
 class Tea extends Beverage {
-    protected void brew() { System.out.println("Steeping the tea..."); }
-    protected void addCondiments() { System.out.println("Adding lemon..."); }
+    protected void brew() { System.out.println("Заваривание чая..."); }
+    protected void addCondiments() { System.out.println("Добавление лимона..."); }
 }
 
 class Coffee extends Beverage {
-    protected void brew() { System.out.println("Brewing the coffee..."); }
-    protected void addCondiments() { System.out.println("Adding sugar and milk..."); }
+    protected void brew() { System.out.println("Заваривание кофе..."); }
+    protected void addCondiments() { System.out.println("Добавление сахара и молока..."); }
 }
+
+class HotChocolate extends Beverage {
+    protected void brew() { System.out.println("Растворение шоколада..."); }
+    protected void addCondiments() { System.out.println("Добавление сливок..."); }
+}
+// 3. MEDIATOR PATTERN
 
 interface IMediator {
-    void register(User user);
-    void unregister(User user);
-    void sendBroadcast(String channel, User from, String message);
-    void sendPrivate(User from, User to, String message);
-    void joinChannel(String channel, User user);
-    void leaveChannel(String channel, User user);
+    void sendMessage(String message, Colleague sender);
+    void registerColleague(Colleague c);
 }
 
-class ChatRoomMediator implements IMediator {
-    private final Map<String, Set<User>> channels = new ConcurrentHashMap<>();
-
-    public void register(User user) {
-        user.setMediator(this);
-        System.out.println("[Chat] Registered user '" + user.getName() + "'");
+abstract class Colleague {
+    protected IMediator mediator;
+    protected String name;
+    public Colleague(IMediator mediator, String name) {
+        this.mediator = mediator;
+        this.name = name;
     }
-
-    public void unregister(User user) {
-        for (String ch : channels.keySet()) {
-            channels.get(ch).remove(user);
-        }
-        System.out.println("[Chat] Unregistered user '" + user.getName() + "'");
-    }
-
-    public void joinChannel(String channel, User user) {
-        channels.computeIfAbsent(channel, k -> Collections.synchronizedSet(new HashSet<>())).add(user);
-        broadcastSystem(channel, user.getName() + " joined channel " + channel);
-    }
-
-    public void leaveChannel(String channel, User user) {
-        Set<User> set = channels.get(channel);
-        if (set != null && set.remove(user)) {
-            broadcastSystem(channel, user.getName() + " left channel " + channel);
-        }
-    }
-
-    public void sendBroadcast(String channel, User from, String message) {
-        Set<User> set = channels.get(channel);
-        if (set == null) {
-            System.out.println("[Chat] Channel '" + channel + "' does not exist.");
-            return;
-        }
-        if (!set.contains(from)) {
-            System.out.println("[Chat] User '" + from.getName() + "' is not in channel '" + channel + "'. Message not sent.");
-            return;
-        }
-        for (User u : set) {
-            if (!u.equals(from)) u.receive(channel, from, message);
-        }
-    }
-
-    public void sendPrivate(User from, User to, String message) {
-        if (to == null) {
-            System.out.println("[Chat] Private message failed: recipient is null.");
-            return;
-        }
-        to.receivePrivate(from, message);
-    }
-
-    private void broadcastSystem(String channel, String text) {
-        Set<User> set = channels.get(channel);
-        if (set == null) return;
-        for (User u : set) u.receiveSystem(channel, text);
+    public abstract void receiveMessage(String message);
+    public void send(String message) {
+        System.out.println(name + " отправляет сообщение: " + message);
+        mediator.sendMessage(message, this);
     }
 }
 
-class User {
-    private final String name;
-    private IMediator mediator;
-
-    public User(String name) { this.name = name; }
-
-    public String getName() { return name; }
-
-    public void setMediator(IMediator m) { this.mediator = m; }
-
-    public void join(String channel) {
-        if (mediator == null) { System.out.println("[User] Mediator not set for user " + name); return; }
-        mediator.joinChannel(channel, this);
+class ChatMediator implements IMediator {
+    private List<Colleague> colleagues = new ArrayList<>();
+    public void registerColleague(Colleague c) { colleagues.add(c); }
+    public void sendMessage(String message, Colleague sender) {
+        for (Colleague c : colleagues) {
+            if (c != sender) c.receiveMessage(message);
+        }
     }
+}
 
-    public void leave(String channel) {
-        if (mediator == null) { System.out.println("[User] Mediator not set for user " + name); return; }
-        mediator.leaveChannel(channel, this);
-    }
-
-    public void sendToChannel(String channel, String message) {
-        if (mediator == null) { System.out.println("[User] Mediator not set for user " + name); return; }
-        mediator.sendBroadcast(channel, this, message);
-    }
-
-    public void sendPrivate(User to, String message) {
-        if (mediator == null) { System.out.println("[User] Mediator not set for user " + name); return; }
-        mediator.sendPrivate(this, to, message);
-    }
-
-    public void receive(String channel, User from, String message) {
-        System.out.println("[" + channel + "] " + from.getName() + " -> " + name + ": " + message);
-    }
-
-    public void receivePrivate(User from, String message) {
-        System.out.println("[Private] " + from.getName() + " -> " + name + ": " + message);
-    }
-
-    public void receiveSystem(String channel, String message) {
-        System.out.println("[System][" + channel + "] " + message);
+class User extends Colleague {
+    public User(IMediator mediator, String name) { super(mediator, name); }
+    public void receiveMessage(String message) {
+        System.out.println(name + " получил сообщение: " + message);
     }
 }
 
  class CombinedPatternsApp {
     public static void main(String[] args) {
-        System.out.println("=== Combined Patterns Demo ===\n");
+        System.out.println(">> COMMAND PATTERN: Умный дом\n");
+        Light light = new Light();
+        Television tv = new Television();
+        AirConditioner ac = new AirConditioner();
 
-        System.out.println(">> COMMAND PATTERN: Smart Home Demo");
-        Light livingLight = new Light("Living Room");
-        Door frontDoor = new Door("Front Door");
-        Thermostat thermostat = new Thermostat("Home Thermostat", 22);
+        RemoteControl remote = new RemoteControl();
+        ICommand lightOn = new LightOnCommand(light);
+        ICommand lightOff = new LightOffCommand(light);
+        ICommand tvOn = new TelevisionOnCommand(tv);
+        ICommand tvOff = new TelevisionOffCommand(tv);
+        ICommand acOn = new ACOnCommand(ac);
+        ICommand acTemp = new ACSetTempCommand(ac, 21);
 
-        Invoker invoker = new Invoker(10); // history up to 10 commands
+        remote.setCommands(lightOn, lightOff);
+        remote.pressOnButton();
+        remote.pressOffButton();
+        remote.pressUndoButton();
 
-        invoker.setCommand(1, new LightOnCommand(livingLight));
-        invoker.setCommand(2, new LightOffCommand(livingLight));
-        invoker.setCommand(3, new DoorOpenCommand(frontDoor));
-        invoker.setCommand(4, new DoorCloseCommand(frontDoor));
-        invoker.setCommand(5, new ThermostatIncreaseCommand(thermostat, 2));
-        invoker.setCommand(6, new ThermostatDecreaseCommand(thermostat, 2));
+        remote.setCommands(tvOn, tvOff);
+        remote.pressOnButton();
+        remote.pressOffButton();
 
-        invoker.press(1); // light on
-        invoker.press(3); // door open
-        invoker.press(5); // temp +2
-        invoker.pressUndo();
-        invoker.pressUndo();
+        remote.setCommands(acOn, acTemp);
+        remote.pressOnButton();
+        remote.pressOffButton();
 
-        List<ICommand> leaveCommands = Arrays.asList(
-                new LightOffCommand(livingLight),
-                new DoorCloseCommand(frontDoor),
-                new ThermostatDecreaseCommand(thermostat, 3)
-        );
-        invoker.setCommand(9, new MacroCommand(leaveCommands));
-        System.out.println("[Invoker] Executing macro (leave home):");
-        invoker.press(9);
-        invoker.pressUndo(); // undo macro
-
-        System.out.println("\n");
-
-        System.out.println(">> TEMPLATE METHOD: Beverage Demo");
+        System.out.println("\n>> TEMPLATE METHOD PATTERN: Приготовление напитков\n");
         Beverage tea = new Tea();
         Beverage coffee = new Coffee();
+        Beverage chocolate = new HotChocolate();
 
-        System.out.println("\nPreparing Tea:");
+        System.out.println("Приготовление чая:");
         tea.prepareRecipe();
-
-        System.out.println("\nPreparing Coffee:");
+        System.out.println("\nПриготовление кофе:");
         coffee.prepareRecipe();
+        System.out.println("\nПриготовление горячего шоколада:");
+        chocolate.prepareRecipe();
 
-        System.out.println("\n");
+        System.out.println("\n>> MEDIATOR PATTERN: Чат-система\n");
+        ChatMediator chat = new ChatMediator();
+        User alice = new User(chat, "Алиса");
+        User bob = new User(chat, "Боб");
+        User charlie = new User(chat, "Чарли");
 
-        System.out.println(">> MEDIATOR PATTERN: Chat Demo");
-        ChatRoomMediator chat = new ChatRoomMediator();
-        User alice = new User("Alice");
-        User bob = new User("Bob");
-        User carol = new User("Carol");
+        chat.registerColleague(alice);
+        chat.registerColleague(bob);
+        chat.registerColleague(charlie);
 
-        chat.register(alice);
-        chat.register(bob);
-        chat.register(carol);
-
-        alice.join("general");
-        bob.join("general");
-        carol.join("news");
-
-        alice.sendToChannel("general", "Hi everyone!");
-        bob.sendToChannel("general", "Hello Alice!");
-        carol.sendToChannel("general", "Am I in general?"); // not a member -> won't send
-
-        alice.sendPrivate(bob, "Let's meet at 5pm.");
-
-        carol.join("general");
-        carol.sendToChannel("general", "Now I'm here!");
-
-        chat.unregister(bob);
-        alice.sendToChannel("general", "Bob left?");
-
-        System.out.println("\nDemo complete.");
+        alice.send("Привет всем!");
+        bob.send("Привет, Алиса!");
+        charlie.send("Всем привет!");
     }
 }
